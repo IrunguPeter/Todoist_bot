@@ -1,0 +1,56 @@
+import logging
+from telegram import Update
+from telegram.ext import Application, CommandHandler, ContextTypes
+import requests
+
+# Replace with your tokens
+TODOIST_TOKEN = 'your_todoist_api_token_here'
+TELEGRAM_TOKEN = 'your_telegram_bot_token_here'
+TODOIST_URL = 'https://api.todoist.com/rest/v2'
+
+# Set up logging
+logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text('Hey! Use /add <task> to add a task, or /list to see your tasks. 📝')
+
+async def add_task(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.args:
+        await update.message.reply_text('Tell me the task! Like: /add Buy groceries')
+        return
+
+    task_name = ' '.join(context.args)
+    headers = {'Authorization': f'Bearer {TODOIST_TOKEN}', 'Content-Type': 'application/json'}
+
+    data = {'content': task_name}
+    response = requests.post(f'{TODOIST_URL}/tasks', headers=headers, json=data)
+
+    if response.status_code == 200:
+        await update.message.reply_text(f'Task added: {task_name} ✅')
+    else:
+        await update.message.reply_text('Oops, couldn\'t add that—check your token?')
+
+async def list_tasks(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    headers = {'Authorization': f'Bearer {TODOIST_TOKEN}'}
+    response = requests.get(f'{TODOIST_URL}/tasks?project_id:*', headers=headers)  # All projects
+
+    if response.status_code == 200:
+        tasks = response.json()
+        if not tasks:
+            await update.message.reply_text('No tasks yet—add some! 🕐')
+            return
+
+        task_list = '\n'.join([f'• {task["content"]}' for task in tasks[:10]])  # Top 10
+        await update.message.reply_text(f'Your tasks:\n{task_list}\n(Showing latest 10)')
+    else:
+        await update.message.reply_text('Couldn\'t fetch tasks—try again?')
+
+def main():
+    app = Application.builder().token(TELEGRAM_TOKEN).build()
+    app.add_handler(CommandHandler('start', start))
+    app.add_handler(CommandHandler('add', add_task))
+    app.add_handler(CommandHandler('list', list_tasks))
+    app.run_polling()
+
+if __name__ == '__main__':
+    main()
